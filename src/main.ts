@@ -2,8 +2,10 @@ import { device } from "@shared/device";
 import { column, render } from "@busy-app/busy-lib";
 import manifest from "./appmeta/manifest.json";
 import { area, addReports, endpoint, type Bird } from "./birds";
+import { autoCenter, configuredCenter } from "./location";
 
 const APP = manifest.id;
+const LOCATION_CACHE_MS = 60 * 60 * 1000;
 const mint = "#62FFADFF", amber = "#FFC053FF";
 
 function line(id: string, text: string, color: string){
@@ -16,6 +18,7 @@ function main(): void {
   let birds: Bird[] = [], index = 0, message = "Loading", hint = "BirdyBar";
   let stopped = false, drawing = false, dirty = false, fetching = false;
   let delay = 15 * 60000, failures = 0;
+  let lastAutoCenter: { center: string; expiresAt: number } | undefined;
   let poll: ReturnType<typeof setTimeout> | undefined;
   let rotate: ReturnType<typeof setInterval> | undefined;
   const sent: Record<string,string> = {};
@@ -60,10 +63,22 @@ function main(): void {
       if (stopped) return;
       const token = String(values.token || "").trim();
       if (!token) { error = "Set API key"; throw Error(); }
-      const center = String(values.center ?? "").trim();
-      if (!center) { error = "Set location"; throw Error(); }
-      const a = area(center, Number(values.miles ?? 10), Number(values.days ?? 7));
       delay = Number(values.minutes ?? 15) * 60000;
+      error = "Check location";
+      let center = configuredCenter(values);
+      if (center) {
+        lastAutoCenter = undefined;
+      } else {
+        error = "Location failed";
+        if (!lastAutoCenter || Date.now() >= lastAutoCenter.expiresAt) {
+          const detectedCenter = await autoCenter();
+          if (stopped) return;
+          lastAutoCenter = { center: detectedCenter, expiresAt: Date.now() + LOCATION_CACHE_MS };
+        }
+        center = lastAutoCenter.center;
+      }
+      error = "Check location";
+      const a = area(center, Number(values.miles ?? 10), Number(values.days ?? 7));
       const keyword = String(values.keyword ?? "Owl").trim();
       const next: Bird[] = [];
       // Read the two feeds sequentially to limit peak memory.
@@ -91,7 +106,7 @@ function main(): void {
       console.error(APP + ": " + error);
       birds = [];
       message = error;
-      hint = "OK to retry";
+      hint = error === "Location failed" ? "Set location in Apps" : "OK to retry";
       failures = Math.min(3, failures + 1);
     } finally { fetching = false; }
     clearInterval(rotate);

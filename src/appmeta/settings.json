@@ -3,7 +3,20 @@
   "fields": {
     "token": {"label":"eBird API key","type":"string","default":"","min_length":0,"max_length":80,"sensitive":true},
     "keyword": {"label":"Bird keyword","type":"string","default":"Owl","min_length":0,"max_length":60,"description":"Match a word or phrase in the common name. Leave blank for rare alerts only."},
-    "center": {"label":"Latitude, longitude","type":"string","default":"","min_length":0,"max_length":40},
+    "location": {
+      "label":"Location",
+      "type":"geolocation",
+      "default":{"mode":"auto","name":"Auto"},
+      "description":"Auto estimates your location from your public IP using GeoJS. Turn off Auto to select a city."
+    },
+    "center": {
+      "label":"Coordinates override",
+      "type":"string",
+      "default":"",
+      "min_length":0,
+      "max_length":40,
+      "description":"Optional latitude, longitude. Overrides Auto and the selected city."
+    },
     "miles": {"label":"Radius in miles","type":"integer","min":1,"max":31,"step":1,"default":10},
     "days": {"label":"Days back","type":"integer","min":1,"max":30,"step":1,"default":7},
     "minutes": {"label":"Refresh in minutes","type":"integer","min":5,"max":60,"step":5,"default":15}

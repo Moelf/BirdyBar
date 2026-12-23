@@ -13,6 +13,10 @@ test("built display, wheel and exit with mocked network", async () => {
   let keyword;
   let center = "";
   let offline = false;
+  let location = { mode:"auto" };
+  let geoResponse = { latitude:"", longitude:"0" };
+  let geoCalls = 0;
+  let searchUrl;
   const feeds = [];
   let handle, detached = false;
   const screens = [];
@@ -20,12 +24,18 @@ test("built display, wheel and exit with mocked network", async () => {
   globalThis.fetch = async (request, options) => {
     const url = String(request.url || request);
     if (url.includes("/api/version")) return Response.json({api_semver:"27.12.0",version:"27.12.0"});
-    if (url.includes("/apps/settings")) return Response.json({version:1,values:{token:"test",center,keyword}});
+    if (url.includes("/apps/settings")) return Response.json({version:1,values:{token:"test",center,keyword,location}});
     if (url.includes("/display/draw")) {
       screens.push((request.json ? await request.json() : JSON.parse(options.body)).elements);
       return Response.json({success:true});
     }
+    if (url === "https://get.geojs.io/v1/ip/geo.json") {
+      assert.equal(options, undefined, "The location lookup carries no eBird credentials");
+      geoCalls++;
+      return Response.json(geoResponse);
+    }
     assert.match(url,/api.ebird.org/);
+    searchUrl = new URL(url);
     const rare = url.includes("/notable?");
     if (offline) throw Error("Offline");
     feeds.push(rare);
@@ -37,8 +47,9 @@ test("built display, wheel and exit with mocked network", async () => {
   const tick = () => new Promise(resolve=>setTimeout(resolve,30));
   try {
     await tick();
-    assert.equal(screens.at(-1)?.[0].text,"Set location");
+    assert.equal(screens.at(-1)?.[0].text,"Location failed");
     assert.deepEqual(feeds,[]);
+    assert.equal(geoCalls,1);
     center = "0,0";
     offline = true;
     handle({key:"ok",action:"short"});
@@ -64,6 +75,27 @@ test("built display, wheel and exit with mocked network", async () => {
     await tick();
     assert.deepEqual(feeds,[true,false,true,false,true]);
     assert.equal(screens.at(-1)[0].text,"Merlin");
+    assert.equal(geoCalls,1,"Existing manual coordinates bypass auto detection");
+
+    center = "";
+    location = { mode:"fixed", lat:0.02, lon:0.01 };
+    handle({key:"ok",action:"short"});
+    await tick();
+    assert.equal(geoCalls,1,"The selected city bypasses auto detection");
+    assert.equal(searchUrl.searchParams.get("lat"),"0.02");
+    assert.equal(searchUrl.searchParams.get("lng"),"0.01");
+
+    location = { mode:"auto" };
+    geoResponse = {latitude:"0.03",longitude:"0.02"};
+    handle({key:"ok",action:"short"});
+    await tick();
+    assert.equal(geoCalls,2);
+    assert.equal(searchUrl.searchParams.get("lat"),"0.03");
+    assert.equal(searchUrl.searchParams.get("lng"),"0.02");
+
+    handle({key:"ok",action:"short"});
+    await tick();
+    assert.equal(geoCalls,2,"The app reuses a recent automatic location");
   } finally {
     handle({key:"back",action:"short"});
     await tick();

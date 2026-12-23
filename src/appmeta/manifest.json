@@ -3,7 +3,7 @@
   "heap_size_kib": 512,
   "id": "io.github.moelf.birdybar",
   "name": "BirdyBar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api_version": "27.12.0",
   "description": "Nearby bird sightings from eBird",
   "author": "Moelf"
